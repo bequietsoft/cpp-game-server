@@ -8,4 +8,4 @@ cmake_multi
 
 [options]
 boost:without_log=False  # <- boost::log
-boost:without_json=False # <- boost.json
+boost:without_json=False # <- boost::json

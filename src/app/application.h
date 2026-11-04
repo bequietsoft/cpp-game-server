@@ -3,6 +3,8 @@
 #include "game/game.h"
 #include "game/collision_detector.h"
 
+#include "../repo/repo.h"
+
 #include <boost/json.hpp>
 #include <random>
 #include <string>
@@ -136,8 +138,8 @@ private:
 // Фасад сценариев приложения
 class Application {
 public:
-    explicit Application(Game game, bool randomize_spawn = false)
-        : game_{std::move(game)}, randomize_spawn_{randomize_spawn} {}
+    explicit Application(Game game, repo::Database& db, bool randomize_spawn = false)
+        : game_{std::move(game)}, db_{db}, randomize_spawn_{randomize_spawn} {}
 
     struct JoinGameResult { std::string auth_token; int player_id; };
     std::optional<JoinGameResult> JoinGame(const std::string& user_name, const Map::Id& map_id) {
@@ -216,49 +218,17 @@ public:
         return json::serialize(maps_list_json);
     }
 
-    const std::string SerializedRecords(size_t start, size_t max_items) const {
-        //TODO: ЧТЕНИЕ ИЗ БД 
-        // ORDER BY score DESC, play_time_ms, name LIMIT ... OFFSET ...
-        // и переделать весь код ниже
+    const std::string SerializedRecords(size_t offset, size_t limit) const {
+        // Сортировку и нарезку выполняет БД (ORDER BY + LIMIT/OFFSET)
+        const std::vector<repo::Record> records = db_.GetRecords(offset, limit);
 
-        // тесты
-        // http://127.0.0.1:8080/api/v1/game/records?start=1&maxItems=10
-        // http://127.0.0.1:8080/api/v1/game/records?maxItems=101
-        // {"code":"badRequest","message":"Bad request"}
-
-        std::vector<Record> records = { 
-            { "PLAYER1", 100, 1110000 },
-            { "PLAYER1", 300, 2000000 },
-            { "PLAYER1", 200,  990000 }
-        };
-        
-        // 1. Элементы массива должны быть отсортированы в порядке уменьшения баллов. 
-        // 2. Элементы с одинаковыми баллами должны быть отсортированы в порядке 
-        //    увеличения игрового времени. 
-        // 3. Элементы с одинаковыми баллами и игровым временем отсортированы по имени 
-        //    (в порядке возрастания).
-        std::sort(records.begin(), records.end(),
-            [](const Record& a, const Record& b) {
-                if (a.score != b.score) return a.score > b.score;
-                if (a.play_time_sec != b.play_time_sec) return a.play_time_sec < b.play_time_sec;
-                return a.name < b.name;
-            }
-        );
-        
         json::array records_list_json;
-        // При start за пределами списка - пустой массив []
-        if (start < records.size()) {
-            const auto first = records.begin() + static_cast<std::ptrdiff_t>(start);
-            const auto count = std::min<size_t>(max_items, records.size() - start);
-            const auto last  = first + static_cast<std::ptrdiff_t>(count);
-
-            for (auto it = first; it != last; ++it) {
-                json::object obj;
-                    obj[tags::record::name]     = it->name;
-                    obj[tags::record::score]    = it->score;
-                    obj[tags::record::playTime] = it->play_time_sec;
-                records_list_json.push_back(std::move(obj));
-            }
+        for (const auto& rec : records) {
+            json::object obj;
+                obj[tags::record::name]     = rec.name;
+                obj[tags::record::score]    = rec.score;
+                obj[tags::record::playTime] = static_cast<double>(rec.play_time_ms) / 1000.0;
+            records_list_json.push_back(std::move(obj));
         }
 
         return json::serialize(records_list_json);
@@ -306,9 +276,6 @@ public:
         const game::MapExtraData& map_extra_data = game_.GetMapExtraData(map);
 
         for (const game::LootType& lt : map_extra_data) {
-            // BOOST_LOG_TRIVIAL(info) << "DBG SERIALIZATION " 
-            //     << map.GetName() << " LootType '" << lt.name << "' has value = " << lt.value;
-
             json::object obj;
                 obj[tags::loot_types::name]     = lt.name;
                 obj[tags::loot_types::file]     = lt.file;
@@ -333,11 +300,13 @@ public:
 
     const std::string SerializedPlayersList() const {
         json::object players_list_json;
+
         for (const auto& [id, session] : sessions_) {
             json::object obj;
             obj[tags::session::userName] = session.UserName;
             players_list_json[std::to_string(id)] = std::move(obj);
         }
+
         return json::serialize(players_list_json);
     }
     
@@ -400,6 +369,7 @@ public:
         boost::json::object obj;
             obj[tags::players] = std::move(players_json);
             obj[tags::lostObjects] = std::move(lost_objects_json);
+
         return json::serialize(obj);
     }
 
@@ -421,14 +391,12 @@ public:
 
         for (auto it = sessions_.begin(); it != sessions_.end();) {
             Session& session = it->second;
+
+            // Инкремент времени
             session.player.play_time_ms += static_cast<long>(time_delta_ms.count());
 
             const PlayerMovementState state = UpdatePlayerMovement_(session, time_delta_ms);
             if (state == PlayerMovementState::RETIRED) {
-                BOOST_LOG_TRIVIAL(debug) 
-                    << "################################################\n" 
-                    <<  "   " << session.UserName << " retire game\n"
-                    << "################################################\n"sv;
                 RetireSession_(it++);
                 continue;
             } else
@@ -455,6 +423,7 @@ private:
     using TickEvents = std::vector<TickEvent>;
 
     Game game_;
+    repo::Database& db_;
     Sessions sessions_;
     SessionTokens session_tokens_;
 
@@ -465,7 +434,7 @@ private:
         static size_t next_session_id = 0;
 
         Player player;
-            player.curr_position = game_.GetRoadPosition(randomize_spawn_, map_id);
+            player.curr_position = game_.GetRoadPosition(randomize_spawn, map_id);
             player.prev_position = player.curr_position;
             player.speed = {0.0, 0.0};
             player.direction = {Direction::NORTH};
@@ -476,13 +445,8 @@ private:
             user_name,
             auth_token,
             map_id,
-            player
+            std::move(player)
         };
-
-        BOOST_LOG_TRIVIAL(debug) 
-            << "################################################\n" 
-            <<  "   " << new_session.UserName << " join the game\n"
-            << "################################################\n"sv;
 
         sessions_.emplace(next_session_id, std::move(new_session));
         return next_session_id++;
@@ -490,13 +454,13 @@ private:
 
     void RetireSession_(Sessions::iterator it) {
         const Session& session = it->second;
-
-        Record record;
-            record.name = session.UserName;
-            record.score = session.player.score;
-            record.play_time_sec = session.player.play_time_ms / 1000.0;
         
-        // TODO: ЗАПИСЬ В БД //records_.push_back(record);
+        repo::Record record;
+            record.name         = session.UserName;
+            record.score        = session.player.score;
+            record.play_time_ms = session.player.play_time_ms;
+
+        db_.SaveRecord(std::move(record));
 
         session_tokens_.Remove(session.AuthToken);
         sessions_.erase(it);

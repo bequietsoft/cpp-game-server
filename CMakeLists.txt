@@ -23,6 +23,7 @@ target_link_libraries(game_model PRIVATE CONAN_PKG::boost)
 # Репозиторий (статическая библиотека)
 add_library(repo STATIC src/repo/repo.cpp)
 target_include_directories(repo PUBLIC ${CMAKE_SOURCE_DIR}/src/repo)
+target_link_libraries(repo PRIVATE CONAN_PKG::boost)
 target_link_libraries(repo PUBLIC CONAN_PKG::libpqxx)
 
 # Игровой сервер
@@ -40,6 +41,3 @@ add_executable(game_server_tests
 )
 target_link_libraries(game_server_tests PRIVATE	CONAN_PKG::catch2 game_model)
 
-# # Флаги компиляции и опции линковки
-# target_compile_options(game_server PRIVATE $<$<CXX_COMPILER_ID:GNU>:-pthread>)
-# target_link_options(game_server PRIVATE $<$<CXX_COMPILER_ID:GNU>:-pthread>)

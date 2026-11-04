@@ -80,7 +80,7 @@ private:
         http::request<http::string_body>&& req) const;
     
     Response GetMaps_(const Request& req) const;
-    Response GetRecords_(const Request& req, int start, int max_items) const;
+    Response GetRecords_(const Request& req, int offset, int limit) const;
     Response GetMapById_(const Request& req, std::string_view id) const;
     Response GetPlayers_(const Request& req) const;
 
@@ -342,10 +342,10 @@ Response ApiHandler::GetMaps_(const Request& req) const {
 }
 
 // GET /api/v1/game/records - список рекордсменов
-Response ApiHandler::GetRecords_(const Request& req, int start, int limit) const {
+Response ApiHandler::GetRecords_(const Request& req, int offset, int limit) const {
     return MakeResponse(req, http::status::ok, 
         "application/json", 
-        application_.SerializedRecords(start, limit)
+        application_.SerializedRecords(offset, limit)
     );
 }
 

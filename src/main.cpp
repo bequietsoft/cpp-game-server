@@ -4,6 +4,8 @@
 #include "app/logger.h"
 #include "ticker.h"
 
+#include "repo/repo.h"
+
 #include <boost/program_options.hpp>
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/io_context.hpp>
@@ -117,6 +119,15 @@ int main(int argc, const char* argv[]) {
         return EXIT_SUCCESS; 
     }
 
+    // Переменные окружения
+    const char* game_db_url = std::getenv("GAME_DB_URL");
+    if (!game_db_url) {
+        BOOST_LOG_TRIVIAL(error) << "GAME_DB_URL is not specified";
+        return EXIT_FAILURE;
+    }
+    BOOST_LOG_TRIVIAL(info) << "GAME_DB_URL: " << game_db_url;
+    repo::Database game_db {game_db_url, std::thread::hardware_concurrency()};
+
     // Параметры
     command_line::vars& cl_vars = *cl_vars_opt;
     const std::filesystem::path config_path = cl_vars["config-file"].as<std::string>();
@@ -127,7 +138,7 @@ int main(int argc, const char* argv[]) {
     try {
         // Загрузка 
         game::Game game = game::LoadGame(config_path);
-        Application application {game, randomize_spawn};
+        Application application{game, game_db, randomize_spawn};
         // application.Status("Startup status"); // dbg
 
         // Контекст
