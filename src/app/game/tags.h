@@ -16,6 +16,7 @@ inline constexpr json::string_view defaultDogSpeed = "defaultDogSpeed";
 inline constexpr json::string_view dogSpeed = "dogSpeed";
 inline constexpr json::string_view lootGeneratorConfig = "lootGeneratorConfig";
 inline constexpr json::string_view defaultBagCapacity = "defaultBagCapacity";
+inline constexpr json::string_view dogRetirementTime = "dogRetirementTime";
 inline constexpr json::string_view bagCapacity = "bagCapacity";
 
 inline constexpr json::string_view lootTypes = "lootTypes";
@@ -82,6 +83,12 @@ namespace loot_types {
 namespace lost_object {
     inline constexpr json::string_view type = "type";
     inline constexpr json::string_view pos  = "pos";
+}
+
+namespace record {
+    inline constexpr json::string_view name     = "name";
+    inline constexpr json::string_view score    = "score";
+    inline constexpr json::string_view playTime = "playTime";
 }
 
 }  // namespace app::game::tags

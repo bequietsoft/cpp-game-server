@@ -6,23 +6,28 @@
 #include <boost/json.hpp>
 #include <random>
 #include <string>
+#include <string_view>
 #include <unordered_set>
+#include <unordered_map>
 #include <vector>
 #include <optional>
 #include <chrono>
 #include <boost/log/trivial.hpp>
 
-const double SPEED_EPS    = 1e-9;
+const double MIN_SPEED_EPS = 1e-9;
 
-const double ITEM_WIDTH   = 0.0;
-const double PLAYER_WIDTH = 0.6;
-const double OFFICE_WIDTH = 0.5;
+const double ITEM_WIDTH    = 0.0;
+const double PLAYER_WIDTH  = 0.6;
+const double OFFICE_WIDTH  = 0.5;
 
 const double PLAYER_RADIUS = PLAYER_WIDTH / 2;
 const double OFFICE_RADIUS = OFFICE_WIDTH / 2;
 
+const bool RANDOM_LOOT_SPAWN = true;
+
 using namespace app::game;
 using namespace collision_detector;
+using namespace std::literals;
 
 namespace json = boost::json;
 
@@ -37,6 +42,7 @@ struct Player {
     Direction direction;
     Bag bag;
     int score;
+    long play_time_ms;
 };
 
 // Учёт токенов
@@ -48,6 +54,10 @@ public:
 
     void Add(const std::string& token, int id) {
         token_to_session_id_[token] = id;
+    }
+
+    void Remove(const std::string& token) {
+        token_to_session_id_.erase(token);
     }
 
     std::optional<int> Find(const std::string& token) const {
@@ -72,15 +82,15 @@ private:
 };
 
 struct Session {
-    size_t id;
     std::string UserName;
     std::string AuthToken;
     Map::Id MapId;
     Player player;
 };
 
-using Sessions = std::vector<Session>;
+using Sessions = std::unordered_map<size_t, Session>; // Id -> Session
 using ActiveSessions = std::vector<Session*>;
+using Records = std::vector<Record>;
 
 
 // Адаптер коллизий
@@ -127,16 +137,10 @@ private:
 class Application {
 public:
     explicit Application(Game game, bool randomize_spawn = false)
-        : game_{std::move(game)}
-        , randomize_spawn_{randomize_spawn} {}
+        : game_{std::move(game)}, randomize_spawn_{randomize_spawn} {}
 
-    struct JoinResult {
-        std::string auth_token;
-        int player_id;
-    };
-    std::optional<JoinResult> JoinGame(
-        const std::string& user_name, const Map::Id& map_id) {
-
+    struct JoinGameResult { std::string auth_token; int player_id; };
+    std::optional<JoinGameResult> JoinGame(const std::string& user_name, const Map::Id& map_id) {
         Map* map = game_.FindMap(map_id);
         if (!map) return std::nullopt;
 
@@ -145,8 +149,8 @@ public:
         session_tokens_.Add(token, id);
         map->AddLooter();
         UpdateLostObjects_(*map, std::chrono::milliseconds(0));
-
-        return JoinResult{token, id};
+            
+        return JoinGameResult{token, id};
     }
 
     const Game& GetGame() const { return game_; }
@@ -154,13 +158,17 @@ public:
     const Sessions& GetSessions() const noexcept { return sessions_; }
 
     Session* GetSessionByToken(const std::string& token) {
-        auto id_opt = session_tokens_.Find(token);
+        const auto id_opt = session_tokens_.Find(token);
         if (!id_opt) return nullptr;
-        return &sessions_[*id_opt];
+        auto it = sessions_.find(static_cast<size_t>(*id_opt));
+        return it == sessions_.end() ? nullptr : &it->second;
     }
 
     const Session* GetSessionByToken(const std::string& token) const {
-        return GetSessionByToken(token);
+        const auto id_opt = session_tokens_.Find(token);
+        if (!id_opt) return nullptr;
+        const auto it = sessions_.find(static_cast<size_t>(*id_opt));
+        return it == sessions_.end() ? nullptr : &it->second;
     }
 
     void RunAction(Session* session, Action action) {
@@ -206,6 +214,54 @@ public:
             maps_list_json.push_back(std::move(obj));
         }
         return json::serialize(maps_list_json);
+    }
+
+    const std::string SerializedRecords(size_t start, size_t max_items) const {
+        //TODO: ЧТЕНИЕ ИЗ БД 
+        // ORDER BY score DESC, play_time_ms, name LIMIT ... OFFSET ...
+        // и переделать весь код ниже
+
+        // тесты
+        // http://127.0.0.1:8080/api/v1/game/records?start=1&maxItems=10
+        // http://127.0.0.1:8080/api/v1/game/records?maxItems=101
+        // {"code":"badRequest","message":"Bad request"}
+
+        std::vector<Record> records = { 
+            { "PLAYER1", 100, 1110000 },
+            { "PLAYER1", 300, 2000000 },
+            { "PLAYER1", 200,  990000 }
+        };
+        
+        // 1. Элементы массива должны быть отсортированы в порядке уменьшения баллов. 
+        // 2. Элементы с одинаковыми баллами должны быть отсортированы в порядке 
+        //    увеличения игрового времени. 
+        // 3. Элементы с одинаковыми баллами и игровым временем отсортированы по имени 
+        //    (в порядке возрастания).
+        std::sort(records.begin(), records.end(),
+            [](const Record& a, const Record& b) {
+                if (a.score != b.score) return a.score > b.score;
+                if (a.play_time_sec != b.play_time_sec) return a.play_time_sec < b.play_time_sec;
+                return a.name < b.name;
+            }
+        );
+        
+        json::array records_list_json;
+        // При start за пределами списка - пустой массив []
+        if (start < records.size()) {
+            const auto first = records.begin() + static_cast<std::ptrdiff_t>(start);
+            const auto count = std::min<size_t>(max_items, records.size() - start);
+            const auto last  = first + static_cast<std::ptrdiff_t>(count);
+
+            for (auto it = first; it != last; ++it) {
+                json::object obj;
+                    obj[tags::record::name]     = it->name;
+                    obj[tags::record::score]    = it->score;
+                    obj[tags::record::playTime] = it->play_time_sec;
+                records_list_json.push_back(std::move(obj));
+            }
+        }
+
+        return json::serialize(records_list_json);
     }
 
     const std::string SerializedMap(const Map& map) const {
@@ -277,10 +333,10 @@ public:
 
     const std::string SerializedPlayersList() const {
         json::object players_list_json;
-        for (const Session& session : sessions_) {
+        for (const auto& [id, session] : sessions_) {
             json::object obj;
             obj[tags::session::userName] = session.UserName;
-            players_list_json[std::to_string(session.id)] = std::move(obj);
+            players_list_json[std::to_string(id)] = std::move(obj);
         }
         return json::serialize(players_list_json);
     }
@@ -288,7 +344,7 @@ public:
     const std::string SerializedGameState() const {
         // Секция players
         boost::json::object players_json;
-        for (const auto& session : sessions_) {
+        for (const auto& [id, session] : sessions_) {
 
             boost::json::object item;
 
@@ -322,7 +378,7 @@ public:
             item[tags::player::bag]   = std::move(bag);
             item[tags::player::score] = session.player.score;
 
-            players_json[std::to_string(session.id)] = std::move(item);
+            players_json[std::to_string(id)] = std::move(item);
         }
         
         // Секция lostObjects
@@ -351,21 +407,37 @@ public:
         std::cout << tag << ":\n";
 
         std::cout << "    Sessions: ";
-        for (const auto& session : sessions_) 
-            std::cout << session.UserName << "; ";
+        for (const auto& [id, session] : sessions_) { 
+            std::cout << id << ": " << session.UserName << "; ";
+        }
         std::cout << "(tc=" << sessions_.size() << ")\n";
 
         game_.Status("    " + tag + "(game)");
     }
 
     void Tick(std::chrono::milliseconds time_delta_ms) { 
+        
         std::unordered_map<model::Map::Id, ActiveSessions, MapIdHasher> active_sessions;
-        for (auto& session : sessions_) {
-            if (UpdatePlayerMovement_(session, time_delta_ms)) {
+
+        for (auto it = sessions_.begin(); it != sessions_.end();) {
+            Session& session = it->second;
+            session.player.play_time_ms += static_cast<long>(time_delta_ms.count());
+
+            const PlayerMovementState state = UpdatePlayerMovement_(session, time_delta_ms);
+            if (state == PlayerMovementState::RETIRED) {
+                BOOST_LOG_TRIVIAL(debug) 
+                    << "################################################\n" 
+                    <<  "   " << session.UserName << " retire game\n"
+                    << "################################################\n"sv;
+                RetireSession_(it++);
+                continue;
+            } else
+            if (state == PlayerMovementState::MOVED) {
                 active_sessions[session.MapId].push_back(&session);
             }
+            ++it;
         }
-        
+
         for (auto& map : game_.GetMaps()) {
             UpdateLostObjects_(map, time_delta_ms);
             UpdateGatherers_(map, active_sessions[map.GetId()]);
@@ -398,30 +470,57 @@ private:
             player.speed = {0.0, 0.0};
             player.direction = {Direction::NORTH};
             player.score = 0;
+            player.play_time_ms = 0;
 
         Session new_session{
-            next_session_id++,
             user_name,
             auth_token,
             map_id,
             player
         };
 
-        sessions_.push_back(new_session);
-        return new_session.id;
+        BOOST_LOG_TRIVIAL(debug) 
+            << "################################################\n" 
+            <<  "   " << new_session.UserName << " join the game\n"
+            << "################################################\n"sv;
+
+        sessions_.emplace(next_session_id, std::move(new_session));
+        return next_session_id++;
     }
 
-    bool UpdatePlayerMovement_(Session& session, std::chrono::milliseconds time_delta_ms) const {
+    void RetireSession_(Sessions::iterator it) {
+        const Session& session = it->second;
+
+        Record record;
+            record.name = session.UserName;
+            record.score = session.player.score;
+            record.play_time_sec = session.player.play_time_ms / 1000.0;
+        
+        // TODO: ЗАПИСЬ В БД //records_.push_back(record);
+
+        session_tokens_.Remove(session.AuthToken);
+        sessions_.erase(it);
+    }
+
+    enum class PlayerMovementState { IDLE, MOVED, RETIRED };
+    PlayerMovementState UpdatePlayerMovement_(Session& session, std::chrono::milliseconds time_delta_ms) const {
         Player& player = session.player;
         
         // Игрок не перемещается
         const double speed_len = std::hypot(player.speed.x, player.speed.y);
-        if (speed_len < SPEED_EPS) return false;
+        if (speed_len < MIN_SPEED_EPS) {
+            player.play_time_ms += time_delta_ms.count();
+            if (player.play_time_ms >= game_.GetDogRetirementTime()) {
+                return PlayerMovementState::RETIRED;
+            }
+            return PlayerMovementState::IDLE;
+        }
+        player.play_time_ms = 0;
 
         const Map* map_ptr = game_.FindMap(session.MapId);
 
         // Игрок не в игре
-        if (!map_ptr) return false;
+        if (!map_ptr) return PlayerMovementState::RETIRED;
 
         const Map& map = *map_ptr;
 
@@ -499,24 +598,22 @@ private:
             player.curr_position.y = y;
         }
 
-        return true;
+        return PlayerMovementState::MOVED;
     }
 
     void UpdateLostObjects_(model::Map& map, std::chrono::milliseconds time_delta_ms) {
         const unsigned new_loot_count = game_.GetLootGenerator().Generate(
             time_delta_ms, map.GetLostObjects().size(), map.GetLootersCount());
-        
         if (new_loot_count == 0) return;
 
         const size_t current_loot_types_count = map.GetLootTypesCount();
         if (current_loot_types_count == 0) return;
 
         std::mt19937 rnd{std::random_device{}()};
-        const bool random_loot_spawn = true;
         std::uniform_int_distribution<size_t> type_dist(0, current_loot_types_count - 1);
         for (unsigned i = 0; i < new_loot_count; ++i) {
             const size_t type_index = type_dist(rnd);
-            model::Position pos = game_.GetRoadPosition(random_loot_spawn, map.GetId());
+            model::Position pos = game_.GetRoadPosition(RANDOM_LOOT_SPAWN, map.GetId());
             map.AddLostObject(type_index, pos);
         }
     }
@@ -540,7 +637,6 @@ private:
 
         // Обработка событий
         ProcessTickEvents_(map, provider, tick_events);
-        
     }
 
     // Сбор событий одного собирателя

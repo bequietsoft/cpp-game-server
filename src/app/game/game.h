@@ -21,14 +21,16 @@ public:
     Game() = delete;
     explicit Game(double default_dog_speed,
                   size_t default_bag_capacity,
-                  double loot_gen_period_s,
+                  double dog_retirement_time_sec,
+                  double loot_gen_period_sec,
                   double loot_gen_probability,
                   bool randomize_spawn = false)
         : randomize_spawn_points_{randomize_spawn}
         , default_dog_speed_{default_dog_speed}
-        , default_bag_capacity_{default_bag_capacity}
+        , default_bag_capacity_{static_cast<size_t>(default_bag_capacity)}
+        , dog_retirement_time_ms_{static_cast<size_t>(dog_retirement_time_sec * 1000.0)}
         , loot_generator_(
-            std::chrono::milliseconds(static_cast<int>(loot_gen_period_s * 1000.0)),
+            std::chrono::milliseconds(static_cast<int>(loot_gen_period_sec * 1000.0)),
             loot_gen_probability
         ) {}
 
@@ -71,9 +73,12 @@ public:
         return nullptr;
     }
 
+    void SetDogRetirementTime(size_t value) { dog_retirement_time_ms_ = value; }
+    size_t GetDogRetirementTime() const { return dog_retirement_time_ms_; }
+    
     void SetDefaultDogSpeed(double value) { default_dog_speed_ = value; }
     double GetDefaultDogSpeed() const { return default_dog_speed_; }
-    
+
     void SetDefaultBagCapacity(size_t value) { default_bag_capacity_ = value; }
     size_t GetDefaultBagCapacity() const { return default_bag_capacity_; }
 
@@ -129,9 +134,10 @@ private:
     std::unordered_map<model::Map::Id, size_t, MapIdHasher> map_id_to_index_;
     std::unordered_map<model::Map::Id, MapExtraData, MapIdHasher> map_extra_data_;
     
-    bool randomize_spawn_points_ = false;
-    double default_dog_speed_ = 1.0;
-    size_t default_bag_capacity_ = 3.0;
+    bool randomize_spawn_points_   = false;
+    double default_dog_speed_      = 1.0;
+    size_t default_bag_capacity_   = 3;
+    size_t dog_retirement_time_ms_ = 60'000;
 
     LootGenerator loot_generator_;
 

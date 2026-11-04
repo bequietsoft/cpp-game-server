@@ -22,6 +22,9 @@ public:
         endpoints_.Add("/api/v1/maps", Endpoint("GET, HEAD", AccessType::PUBLIC,
             [this](const Request& req) { return GetMaps_(req); } ));
 
+        endpoints_.Add("/api/v1/game/records", Endpoint("GET, HEAD", AccessType::PUBLIC,
+            [this](const Request& req) { return GetRecords_(req, 0, 100); } ));
+
         endpoints_.Add("/api/v1/game/join", Endpoint("POST", AccessType::PUBLIC,
             [this](const Request& req) { return PostJoinGame_(req); } ));
 
@@ -33,8 +36,7 @@ public:
 
         endpoints_.Add("/api/v1/game/player/action", Endpoint("POST", AccessType::PRIVATE,
             [this](const Request& req) { return PostGameAction_(req); } ));
-        
-        
+                
         // Режим отладки
         if (debug_mode) {
             endpoints_.Add("/api/v1/game/tick", Endpoint("POST", AccessType::PUBLIC,
@@ -71,10 +73,14 @@ private:
     std::optional<json::value> ValidateObject_(
     const Request& req, std::optional<Response>& json_error) const;
 
+    std::optional<std::pair<size_t, size_t>> ParseRecordsParams_(
+        const Request& req, std::optional<Response>& json_error) const;
+
     Response HandleRequest_(
         http::request<http::string_body>&& req) const;
     
     Response GetMaps_(const Request& req) const;
+    Response GetRecords_(const Request& req, int start, int max_items) const;
     Response GetMapById_(const Request& req, std::string_view id) const;
     Response GetPlayers_(const Request& req) const;
 
@@ -175,6 +181,83 @@ std::optional<json::value> ApiHandler::ValidateObject_(
     return doc;  // возвращаем по значению — данные живут
 }
 
+// Парсинг query-параметров
+std::optional<std::pair<size_t, size_t>> ApiHandler::ParseRecordsParams_(
+    const Request& req, std::optional<Response>& json_error) const {
+    // значения по умолчанию
+    size_t start = 0;
+    size_t max_items = 100;
+
+    auto make_invalid = [&req, &json_error](std::string_view msg) {
+        json_error = MakeResponse(req, http::status::bad_request,
+            "application/json", MakeErrorBody("invalidArgument", std::string(msg)));
+    };
+
+    // Вырезаем строку из target: "/api/v1/game/records?start=10&maxItems=5"
+    boost::string_view target = req.target();
+    const size_t query_pos = target.find('?');
+    if (query_pos == boost::string_view::npos) {
+        return std::make_pair(start, max_items); // оба параметра опциональны
+    }
+
+    const boost::string_view query = target.substr(query_pos + 1);
+
+    // Разбираем пары key=value
+    size_t pos = 0;
+    while (pos < query.size()) {
+        const size_t amp_pos = query.find('&', pos);
+        const boost::string_view pair = query.substr(
+            pos, amp_pos == boost::string_view::npos ? boost::string_view::npos : amp_pos - pos);
+        pos = amp_pos == boost::string_view::npos ? query.size() : amp_pos + 1;
+
+        if (pair.empty()) continue;
+
+        const size_t eq_pos = pair.find('=');
+        if (eq_pos == boost::string_view::npos) {
+            make_invalid("Malformed query parameter");
+            return std::nullopt;
+        }
+
+        const boost::string_view key = pair.substr(0, eq_pos);
+        const boost::string_view value = pair.substr(eq_pos + 1);
+
+        // Парсим неотрицательное число
+        auto parse_number = [](boost::string_view sv, size_t& out) {
+            size_t result = 0;
+            if (sv.empty()) return false;
+            for (char c : sv) {
+                if (c < '0' || c > '9') return false;
+                const size_t digit = static_cast<size_t>(c - '0');
+                if (result > (std::numeric_limits<size_t>::max() - digit) / 10)
+                    return false; // защита от переполнения
+                result = result * 10 + digit;
+            }
+            out = result;
+            return true;
+        };
+
+        if (key == "start") {
+            if (!parse_number(value, start)) {
+                make_invalid("Invalid 'start' parameter");
+                return std::nullopt;
+            }
+        } else if (key == "maxItems") {
+            if (!parse_number(value, max_items)) {
+                make_invalid("Invalid 'maxItems' parameter");
+                return std::nullopt;
+            }
+        }
+        // Незнакомые параметры игнорируем
+    }
+
+    if (max_items > 100) {
+        make_invalid("maxItems cannot exceed 100");
+        return std::nullopt;
+    }
+
+    return std::make_pair(start, max_items);
+}
+
 // Обработка запроса
 Response ApiHandler::HandleRequest_(http::request<http::string_body>&& req) const {
     auto target = req.target();
@@ -224,6 +307,27 @@ Response ApiHandler::HandleRequest_(http::request<http::string_body>&& req) cons
         return GetMapById_(req, id_part);
     }
 
+    // Маршрут с параметрами: /api/v1/game/records?start=0&maxItems=100
+    const std::string records_prefix = "/api/v1/game/records?";
+    if (target.size() > records_prefix.size() &&
+        target.substr(0, records_prefix.size()) == records_prefix) {
+        
+        if (req.method() != http::verb::get && req.method() != http::verb::head) {
+            return MakeResponse(req, http::status::method_not_allowed,
+                "application/json", MakeErrorBody("invalidMethod", 
+                "Only 'GET, HEAD' method is expected"), "GET, HEAD");
+        }
+
+        // Извлекаем параметры из URL
+        std::optional<Response> params_error;
+        auto params = ParseRecordsParams_(req, params_error);
+        if (params_error) 
+            return MakeResponse(req, http::status::not_found, 
+                "application/json", MakeErrorBody("badRequest", "Malformed query parameter"));
+        
+        return GetRecords_(req, params->first, params->second);
+    }
+
     // Маршрут не найден
     return MakeResponse(req, http::status::not_found, 
         "application/json", MakeErrorBody("badRequest", "Bad request"));
@@ -235,6 +339,14 @@ Response ApiHandler::HandleRequest_(http::request<http::string_body>&& req) cons
 Response ApiHandler::GetMaps_(const Request& req) const {
     return MakeResponse(req, http::status::ok, 
         "application/json", application_.SerializedMapList());
+}
+
+// GET /api/v1/game/records - список рекордсменов
+Response ApiHandler::GetRecords_(const Request& req, int start, int limit) const {
+    return MakeResponse(req, http::status::ok, 
+        "application/json", 
+        application_.SerializedRecords(start, limit)
+    );
 }
 
 // GET /api/v1/maps/{id} - детальная информация о карте

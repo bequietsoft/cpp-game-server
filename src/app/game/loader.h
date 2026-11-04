@@ -22,6 +22,7 @@ const double DEFAULT_DOG_SPEED = 1.0;
 const double DEFAULT_LOOT_GENERATOR_PERIOD = 5.0;
 const double DEFAULT_LOOT_GENERATOR_PROBALITY = 0.5;
 const double DEFAULT_BAG_CAPACITY = 3;
+const double DEFAULT_DOG_RETIREMENT_TIME = 60;
 
 // Утилиты
 namespace utils {
@@ -148,32 +149,40 @@ Game LoadGame(const std::filesystem::path& json_path) {
 
     // Скорость собаки
     double default_dog_speed = DEFAULT_DOG_SPEED;
-    if (auto defaultDogSpeed_ptr = json_obj.if_contains(tags::defaultDogSpeed)) 
-        default_dog_speed = defaultDogSpeed_ptr->as_double();
+    if (auto obj_ptr = json_obj.if_contains(tags::defaultDogSpeed)) 
+        default_dog_speed = obj_ptr->as_double();
 
     // Параметры генерации игровых объектов
     if (!json_obj.if_contains(tags::lootGeneratorConfig)) {
         throw std::runtime_error(
-            "Cannot parse JSON file: " + json_path.string() + " - field \"lootGeneratorConfig\" is missing"
+            "Cannot parse JSON file: " + json_path.string() + 
+            " - field \"lootGeneratorConfig\" is missing"
         );
     }
     auto config = json_obj.at(tags::lootGeneratorConfig).as_object();
 
-    double loot_generator_period_s = DEFAULT_LOOT_GENERATOR_PERIOD;
+    double loot_generator_period_sec = DEFAULT_LOOT_GENERATOR_PERIOD;
     double loot_generator_probality = DEFAULT_LOOT_GENERATOR_PROBALITY;
-    if (auto period_ptr = config.if_contains(tags::loot_generator_config::period)) 
-        loot_generator_period_s = period_ptr->as_double();
-    if (auto probality_ptr = config.if_contains(tags::loot_generator_config::probability)) 
-        loot_generator_probality = probality_ptr->as_double();
+    if (auto obj_ptr = config.if_contains(tags::loot_generator_config::period)) 
+        loot_generator_period_sec = obj_ptr->as_double();
+    if (auto obj_ptr = config.if_contains(tags::loot_generator_config::probability)) 
+        loot_generator_probality = obj_ptr->as_double();
     
     // Вместимость рюзака
-    size_t default_bag_capacity = DEFAULT_BAG_CAPACITY;
-    if (auto default_bag_capacity_ptr = json_obj.if_contains(tags::defaultBagCapacity)) 
-        default_bag_capacity = default_bag_capacity_ptr->as_uint64();
+    double default_bag_capacity = DEFAULT_BAG_CAPACITY;
+    if (auto obj_ptr = json_obj.if_contains(tags::defaultBagCapacity)) 
+        default_bag_capacity = obj_ptr->as_double();
 
+    // Время бездействия собаки
+    double default_dog_retirement_time_sec = DEFAULT_DOG_RETIREMENT_TIME;
+    if (auto obj_ptr = json_obj.if_contains(tags::dogRetirementTime)) 
+        default_dog_retirement_time_sec = obj_ptr->as_double();
+        
     Game game(
         default_dog_speed, default_bag_capacity, 
-        loot_generator_period_s, loot_generator_probality
+        default_dog_retirement_time_sec,
+        loot_generator_period_sec, 
+        loot_generator_probality
     );
 
     // Параметры карты:

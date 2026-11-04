@@ -16,13 +16,11 @@ namespace http = http_server::beast::http;
 using Response = http::response<http::string_body>;
 using Request = http::request<http::string_body>;
 
-Response MakeResponse(
-    const Request& req, http::status status, 
-    const beast::string_view content_type, 
-    const std::string& body,
-    std::optional<beast::string_view> allow = std::nullopt
-) {
-    Response res(status, req.version());
+Response MakeResponse(const Request& req, http::status status, 
+    const beast::string_view content_type, const std::string& body, 
+    std::optional<beast::string_view> allow = std::nullopt) {
+    
+        Response res(status, req.version());
     res.set(http::field::content_type, content_type);
     res.body() = body;
     res.set(http::field::content_length, std::to_string(body.size()));

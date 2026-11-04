@@ -3,7 +3,6 @@
 #include "common.h"
 #include "api_handler.h"
 #include "static_handler.h"
-// #include "../logger.h"
 
 namespace app::routing {
 

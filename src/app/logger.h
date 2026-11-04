@@ -13,9 +13,12 @@
 
 namespace app {
 
+constexpr bool LOG_OFF = true; // DBG
+
 namespace beast = boost::beast;
-namespace http = beast::http;
-namespace json = boost::json;
+namespace http  = beast::http;
+namespace json  = boost::json;
+using microsec  = std::chrono::microseconds;
 
 template <typename ApiHandlerType, typename StaticHandlerType>
 class LoggingRouter {
@@ -28,11 +31,8 @@ public:
 
     template <typename Body, typename Allocator, typename Send>
     void operator()(http::request<Body, http::basic_fields<Allocator>>&& req,
-                    Send&& send,
-                    std::string_view remote_address) {
+        Send&& send, std::string_view remote_address) {
         
-        constexpr bool DBG_LOG_OFF = false; // DBG LOG OFF
-
         auto ip = std::string(remote_address);
         auto uri = std::string(req.target());
         auto method = std::string(req.method_string());
@@ -44,9 +44,10 @@ public:
             {"method", method}
         };
 
-        if (!DBG_LOG_OFF) {
-            BOOST_LOG_TRIVIAL(info) << boost::log::add_value(additional_data, request_data)
-                                    << "request received"sv;
+        if (!LOG_OFF) {
+            BOOST_LOG_TRIVIAL(info) 
+                << boost::log::add_value(additional_data, request_data)
+                << "request received"sv;
         }
 
         // Засекаем время
@@ -56,8 +57,8 @@ public:
         auto send_wrapper =
             [start, ip, send = std::forward<Send>(send)](auto&& response) mutable {
                 auto end = std::chrono::steady_clock::now();
-                auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-                auto us = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+                auto ms = std::chrono::duration_cast<microsec>(end - start).count();
+                auto us = std::chrono::duration_cast<microsec>(end - start).count();
 
                 // Извлекаем content_type
                 json::value content_type_val;
@@ -76,9 +77,10 @@ public:
                     {"content_type", content_type_val}
                 };
 
-                if (!DBG_LOG_OFF) {
-                    BOOST_LOG_TRIVIAL(info) << boost::log::add_value(additional_data, response_data)
-                                            << "response sent"sv;
+                if (!LOG_OFF) {
+                    BOOST_LOG_TRIVIAL(info) 
+                        << boost::log::add_value(additional_data, response_data)
+                        << "response sent"sv;
                 }
 
                 send(std::forward<decltype(response)>(response));

@@ -1,5 +1,3 @@
-#include "sdk.h"
-
 #include "app/application.h"
 #include "app/game/loader.h"
 #include "app/routing/router.h"
@@ -109,40 +107,40 @@ using vars = po::variables_map;
 } //namespace command_line
 
 int main(int argc, const char* argv[]) {
-    // Инициализация логгера
+    // Логгер
     boost::log::InitBoostLog();
 
     // Парсинг командной строки
     auto cl_vars_opt = command_line::Parse(argc, argv);
     if (!cl_vars_opt.has_value()) {
-        return EXIT_SUCCESS; // пользователь запросил справку
+        // TODO: без параметров - вывод справки и выход
+        return EXIT_SUCCESS; 
     }
 
-    // Извлекаем пути из variables_map
+    // Параметры
     command_line::vars& cl_vars = *cl_vars_opt;
     const std::filesystem::path config_path = cl_vars["config-file"].as<std::string>();
     const std::filesystem::path static_path = cl_vars["www-root"].as<std::string>();
     const bool randomize_spawn = cl_vars["randomize-spawn-points"].as<bool>();
     const bool debug_mode = cl_vars["tick-period"].as<int>() <= 0;
 
-    // Запуск сервера
     try {
-        // Строим модель игры
+        // Загрузка 
         game::Game game = game::LoadGame(config_path);
         Application application {game, randomize_spawn};
-        // application.Status("Startup status");//dbg
+        // application.Status("Startup status"); // dbg
 
-        // Инициализируем io_context
+        // Контекст
         const unsigned num_threads = std::thread::hardware_concurrency();
         net::io_context ioc(num_threads);
         auto api_strand = net::make_strand(ioc);
 
-        // Добавляем асинхронный обработчик сигналов SIGINT и SIGTERM
+        // Асинхронный обработчик сигналов SIGINT и SIGTERM
         net::signal_set signals(ioc, SIGINT, SIGTERM);
         signals.async_wait([&ioc](const sys::error_code& ec, 
             [[maybe_unused]] int signal_number) { if (!ec) ioc.stop(); });
 
-        // Создаём маршрутизатор
+        // Маршрутизатор API
         auto api_handler = routing::ApiHandler{application, api_strand, debug_mode};
         auto static_handler = routing::StaticHandler{static_path};
         routing::Router router{api_handler, static_handler};
@@ -151,7 +149,7 @@ int main(int argc, const char* argv[]) {
         const auto address = net::ip::make_address("0.0.0.0");
         constexpr net::ip::port_type port = 8080;
 
-        // Запуск сервера через логирующий обработчик (декоратор)
+        // Запуск сервера
         http_server::ServeHttp(ioc, {address, port},
             [&logging_router](auto&& req, auto&& send, const std::string& ip) {
                 logging_router(
@@ -163,11 +161,11 @@ int main(int argc, const char* argv[]) {
 
         json::value start_data{{ "port", port}, {"address", address.to_string()} };
         BOOST_LOG_TRIVIAL(info) 
-                    << boost::log::add_value(additional_data, start_data) << "server started"sv;
+            << boost::log::add_value(additional_data, start_data) << "server started"sv;
 
         // Если tick_period задан в командной строке и больше нуля
         if (!debug_mode) {
-            // Настраиваем вызов метода Game::Tick каждые tick_period миллисекунд внутри api_strand
+            // Game::Tick каждые tick_period миллисекунд внутри api_strand
             std::chrono::milliseconds time_delta_ms{cl_vars["tick-period"].as<int>()};
             auto ticker = std::make_shared<Ticker>(api_strand, time_delta_ms,
                 [&application](std::chrono::milliseconds delta) { 
@@ -176,7 +174,7 @@ int main(int argc, const char* argv[]) {
             ticker->Start();
         }
 
-        // Запускаем обработку асинхронных операций
+        // Запуск обработки асинхронных операций
         RunWorkers(std::max(1u, num_threads), [&ioc] { ioc.run(); });
 
         json::value exit_data{ {"code", 0} };
