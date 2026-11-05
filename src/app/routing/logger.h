@@ -8,8 +8,8 @@
 #include <boost/json.hpp>
 #include <boost/log/trivial.hpp>
 
-#include "../boost_log.h"
-#include "routing/router.h"
+#include "../../boost/boost_log.h"
+#include "router.h"
 
 namespace app {
 

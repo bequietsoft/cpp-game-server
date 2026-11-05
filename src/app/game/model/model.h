@@ -7,10 +7,9 @@
 #include <random>
 #include <chrono>
 #include <stdexcept>
-#include <cassert>
 
 // ! должен быть включен после стандарных либ
-#include "../../../tagged.h"
+#include "../../../utils/tagged.h"
 
 namespace app::game::model {
 
@@ -128,7 +127,7 @@ private:
 
 class Office {
 public:
-    using Id = util::Tagged<std::string, Office>;
+    using Id = utils::Tagged<std::string, Office>;
 
     Office(Id id, Point position, Offset offset) noexcept
         : id_{std::move(id)}
@@ -163,7 +162,7 @@ public:
         Position pos;
     };
 
-    using Id = util::Tagged<std::string, Map>;
+    using Id = utils::Tagged<std::string, Map>;
     using Roads = std::vector<Road>;
     using Buildings = std::vector<Building>;
     using Offices = std::vector<Office>;
@@ -309,7 +308,7 @@ public:
     
 private:
     using OfficeIdToIndex = 
-        std::unordered_map<Office::Id, LostObjectType, util::TaggedHasher<Office::Id>>;
+        std::unordered_map<Office::Id, LostObjectType, utils::TaggedHasher<Office::Id>>;
 
     Id id_;
     std::string name_;

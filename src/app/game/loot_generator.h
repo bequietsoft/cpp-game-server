@@ -30,13 +30,6 @@ public:
     // loot_count - количество трофеев на карте до вызова Generate
     // looter_count - количество мародёров на карте
     unsigned Generate(TimeInterval time_delta, unsigned loot_count, unsigned looter_count) {
-        // std::cerr << "[LOOTGEN] timeDelta=" << time_delta.count()
-        //     << "ms, currentLoot=" << loot_count
-        //     << ", looters=" << looter_count
-        //     << ", period_ms=" << base_interval_.count()
-        //     << ", probability=" << probability_
-        //     << "\n";
-
         time_without_loot_ += time_delta;
         const unsigned loot_shortage = loot_count > looter_count ? 0u : looter_count - loot_count;
         const double ratio = std::chrono::duration<double>{time_without_loot_} / base_interval_;

@@ -1,11 +1,11 @@
-#include <cmath>
-#include <catch2/catch_test_macros.hpp>
-
 #include "../src/app/game/loot_generator.h"
 
-using namespace app::game;
+#include <catch2/catch_test_macros.hpp>
 
+using namespace app::game;
 using namespace std::literals;
+
+namespace tests {
 
 SCENARIO("Loot generation") {
     using TimeInterval = LootGenerator::TimeInterval;
@@ -73,3 +73,5 @@ SCENARIO("Loot generation") {
         }
     }
 }
+
+} // namespace tests

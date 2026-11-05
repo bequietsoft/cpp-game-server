@@ -8,6 +8,8 @@
 #include <boost/asio.hpp>
 #include <boost/system.hpp>
 
+namespace utils {
+
 namespace net = boost::asio;
 namespace sys = boost::system;
 
@@ -63,3 +65,5 @@ private:
     Handler handler_;
     std::chrono::steady_clock::time_point last_tick_;
 }; 
+
+} // namespace utils

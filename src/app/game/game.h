@@ -11,7 +11,7 @@ using namespace app::game::model;
 
 namespace app::game {
 
-using MapIdHasher = util::TaggedHasher<model::Map::Id>;
+using MapIdHasher = utils::TaggedHasher<model::Map::Id>;
 using Maps = std::vector<model::Map>;
 using MapExtraData = std::vector<LootType>;
 

@@ -1,10 +1,10 @@
+#include "../src/app/game/model/model.h"
+#include "../src/app/game/loot_generator.h"
+
 #include <cmath>
 #include <vector>
 #include <iostream>
 #include <catch2/catch_test_macros.hpp>
-
-#include "../src/app/game/model/model.h"
-#include "../src/app/game/loot_generator.h"
 
 using namespace app::game::model;
 using namespace app::game;
@@ -12,7 +12,7 @@ using namespace app::game;
 using namespace std::literals;
 using TimeInterval = std::chrono::milliseconds;
 
-namespace {
+namespace tests {
 
 Map make_test_map_one_road() {
     Map::Id id("test-map");
@@ -28,7 +28,6 @@ Map make_test_map_one_road() {
     return map;
 }
 
-} // namespace
 
 SCENARIO("Model: loot appears on roads and respects type range") {
     using namespace std::literals;
@@ -141,3 +140,5 @@ SCENARIO("Model: time delta scaling behavior") {
         }
     }
 }
+
+} // namespace tests

@@ -95,7 +95,6 @@ using Sessions = std::unordered_map<size_t, Session>; // Id -> Session
 using ActiveSessions = std::vector<Session*>;
 using Records = std::vector<Record>;
 
-
 // Адаптер коллизий
 class MapItemGathererProvider : public collision_detector::ItemGathererProvider {
 public:

@@ -1,15 +1,14 @@
-// Тесты функции collision_detector::FindGatherEvents
-
 #define _USE_MATH_DEFINES
-
-#include <catch2/catch_all.hpp>
-#include <vector>
-#include <cmath>
-#include <algorithm>
 
 #include "../src/app/game/collision_detector.h"
 
+#include <catch2/catch_all.hpp>
+#include <vector>
+#include <algorithm>
+
 using namespace collision_detector;
+
+namespace tests {
 
 // Мок
 class TestProvider : public ItemGathererProvider {
@@ -34,6 +33,7 @@ void TestSortEventsByTime(std::vector<GatheringEvent>& events) {
         return a.time < b.time;
     });
 }
+
 
 // Матчер для сравнения double
 using Catch::Matchers::WithinAbs;
@@ -182,3 +182,5 @@ SCENARIO("Несколько собирателей и предметов одн
         }
     }
 }
+
+} // namespace tests

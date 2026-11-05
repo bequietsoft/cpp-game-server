@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <vector>
-// #include <cassert>
+#include <limits>
 
 namespace collision_detector {
 

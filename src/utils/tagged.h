@@ -1,8 +1,6 @@
 #pragma once
 
-#include <compare>
-
-namespace util {
+namespace utils {
 
 /**
  * Вспомогательный шаблонный класс "Маркированный тип".
@@ -64,4 +62,4 @@ struct TaggedHasher {
     }
 };
 
-}  // namespace util
+}  // namespace utils

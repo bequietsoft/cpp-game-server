@@ -27,7 +27,7 @@ target_link_libraries(repo PRIVATE CONAN_PKG::boost)
 target_link_libraries(repo PUBLIC CONAN_PKG::libpqxx)
 
 # Игровой сервер
-add_executable(game_server src/main.cpp	src/http_server.cpp)
+add_executable(game_server src/main.cpp	src/http_server/http_server.cpp)
 target_link_libraries(game_server PRIVATE CONAN_PKG::boost)
 target_link_libraries(game_server PRIVATE Threads::Threads)
 target_link_libraries(game_server PRIVATE game_model)

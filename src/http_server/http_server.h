@@ -1,6 +1,6 @@
 #pragma once
 
-#include "boost_log.h"
+#include "../boost/boost_log.h"
 
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/strand.hpp>

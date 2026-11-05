@@ -13,7 +13,7 @@
 #include <random>
 #include <filesystem>
 
-namespace app::game {
+namespace loader {
 
 namespace json = boost::json;
 using namespace std::literals;
@@ -63,7 +63,7 @@ std::optional<int> get_int_optional(const json::object& obj, json::string_view k
 // Парсеры
 namespace parse {
 
-using namespace utils;
+using namespace loader::utils;
 
 model::Road road(const json::object& road_obj) {
     int x0 = get_int(road_obj, tags::road::x0);
@@ -129,7 +129,6 @@ LootType loot_type(const json::object& loot_type_obj) {
 }
 
 }  // namespace parse
-
 
 // Загрузчик
 Game LoadGame(const std::filesystem::path& json_path) {
@@ -243,7 +242,7 @@ Game LoadGame(const std::filesystem::path& json_path) {
         }
         
         // Расширенные параметры карт
-        game::MapExtraData& map_extra_data = game.GetMapExtraData(*added_map_ptr);
+        app::game::MapExtraData& map_extra_data = game.GetMapExtraData(*added_map_ptr);
 
         if (auto loots_types_ptr = map_obj.if_contains(tags::lootTypes)) {
             for (const auto& loot_type : loots_types_ptr->as_array()) {
@@ -258,5 +257,5 @@ Game LoadGame(const std::filesystem::path& json_path) {
     return game;
 }
 
-}  // namespace app::game
+}  // namespace loader
 
