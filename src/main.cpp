@@ -54,6 +54,12 @@ struct Args {
 namespace po = boost::program_options;
 using vars = po::variables_map;
 
+void PrintHelp(const po::options_description& desc, std::ostream& os = std::cout) {
+    os << "Game server"sv << std::endl
+       << "Usage: game_server [options]"sv << std::endl
+       << desc << std::endl;
+}
+
 // Парсинг коммандной строки
 [[nodiscard]] std::optional<vars> Parse(int argc, const char* const argv[]) {
     
@@ -74,12 +80,26 @@ using vars = po::variables_map;
             default_value(false), "spawn dogs at random positions");
     
     vars vm;
-    po::store(po::parse_command_line(argc, argv, desc), vm);
-    po::notify(vm);
 
-    // Вывод справки в консоль и выход
+    // Запуск без параметров — выводим справку и выходим
+    if (argc <= 1) {
+        PrintHelp(desc);
+        return std::nullopt;
+    }
+
+    try {
+        po::store(po::parse_command_line(argc, argv, desc), vm);
+        po::notify(vm);
+    } catch (const std::exception& ex) {
+        // Неизвестный ключ, неверный формат значения и т.п.
+        std::cerr << "Command line error: "sv << ex.what() << std::endl;
+        PrintHelp(desc, std::cerr);
+        return std::nullopt;
+    }
+
+    // Справка по явному запросу
     if (vm.contains("help"s)) {
-        std::cout << desc;
+        PrintHelp(desc);
         return std::nullopt;
     }
 
@@ -114,10 +134,8 @@ int main(int argc, const char* argv[]) {
 
     // Парсинг командной строки
     auto cl_vars_opt = command_line::Parse(argc, argv);
-    if (!cl_vars_opt.has_value()) {
-        // TODO: без параметров - вывод справки и выход
-        return EXIT_SUCCESS; 
-    }
+    // без параметров - вывод справки и выход 
+    if (!cl_vars_opt.has_value()) return EXIT_SUCCESS; 
 
     // Переменные окружения
     const char* game_db_url = std::getenv("GAME_DB_URL");
@@ -125,7 +143,6 @@ int main(int argc, const char* argv[]) {
         BOOST_LOG_TRIVIAL(error) << "GAME_DB_URL is not specified";
         return EXIT_FAILURE;
     }
-    if (!LOG_OFF) BOOST_LOG_TRIVIAL(info) << "GAME_DB_URL: " << game_db_url;
     repo::Database game_db {game_db_url, std::thread::hardware_concurrency()};
 
     // Параметры
@@ -139,7 +156,6 @@ int main(int argc, const char* argv[]) {
         // Загрузка 
         game::Game game = game::LoadGame(config_path);
         Application application{game, game_db, randomize_spawn};
-        // application.Status("Startup status"); // dbg
 
         // Контекст
         const unsigned num_threads = std::thread::hardware_concurrency();

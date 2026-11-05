@@ -103,22 +103,6 @@ public:
         }
         return it->second;
     }
-
-    void MapsStatus() const {
-        if (maps_.empty()) {
-            std::cout << "    No maps\n";
-            return;
-        }
-
-        std::cout << "Maps (lost objects/looters):\n";
-        for (const auto& map : maps_) {
-            std::cout 
-                << "  " << map.GetName() << " (" 
-                << map.GetLostObjects().size() << "/" << map.GetLootersCount() << ")\n";
-    
-        }
-        std::cout << "\n";
-    }
     
 private:
     Maps maps_;

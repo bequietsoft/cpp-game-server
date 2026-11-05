@@ -13,8 +13,6 @@
 
 namespace app {
 
-constexpr bool LOG_OFF = false; // DBG
-
 namespace beast = boost::beast;
 namespace http  = beast::http;
 namespace json  = boost::json;
@@ -44,11 +42,9 @@ public:
             {"method", method}
         };
 
-        if (!LOG_OFF) {
-            BOOST_LOG_TRIVIAL(info) 
-                << boost::log::add_value(additional_data, request_data)
-                << "request received"sv;
-        }
+        BOOST_LOG_TRIVIAL(info) 
+            << boost::log::add_value(additional_data, request_data)
+            << "request received"sv;
 
         // Засекаем время
         auto start = std::chrono::steady_clock::now();
@@ -76,12 +72,10 @@ public:
                     {"code", response.result_int()},
                     {"content_type", content_type_val}
                 };
-
-                if (!LOG_OFF) {
-                    BOOST_LOG_TRIVIAL(info) 
-                        << boost::log::add_value(additional_data, response_data)
-                        << "response sent"sv;
-                }
+            
+                BOOST_LOG_TRIVIAL(info) 
+                    << boost::log::add_value(additional_data, response_data)
+                    << "response sent"sv;
 
                 send(std::forward<decltype(response)>(response));
             };

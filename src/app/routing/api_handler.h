@@ -4,8 +4,9 @@
 #include "../application.h"
 
 #include <string_view>
-#include <iostream>//dbg
 
+constexpr int DEFAULT_RECORDS_OFFSET = 0;
+constexpr int DEFAULT_RECORDS_LIMIT  = 100;
 constexpr boost::string_view BEARER = "Bearer ";
 constexpr size_t BEARER_SIZE = BEARER.size();
 
@@ -41,12 +42,6 @@ public:
         if (debug_mode) {
             endpoints_.Add("/api/v1/game/tick", Endpoint("POST", AccessType::PUBLIC,
                 [this](const Request& req) { return PostGameTick_(req); } ));
-
-            endpoints_.Add("/api/v1/game/sessions/status", Endpoint("GET", AccessType::PUBLIC,
-                [this](const Request& req) { return GetSessionsStatus_(req); } ));
-            
-                endpoints_.Add("/api/v1/game/maps/status", Endpoint("GET", AccessType::PUBLIC,
-                [this](const Request& req) { return GetMapsStatus_(req); } ));
         }
     }
 
@@ -68,7 +63,7 @@ private:
 
     Endpoints endpoints_;
     
-    std::string RetriveToken(const Request& req) const;
+    std::string RetrieveToken(const Request& req) const;
 
     const app::Session* ValidateSession_(
         const Request& req, std::optional<Response>& auth_error) const;
@@ -92,16 +87,20 @@ private:
 
     Response PostGameAction_(const Request& req);
     Response PostGameTick_(const Request& req);
-
-    Response GetSessionsStatus_(const Request& req) const;
-    Response GetMapsStatus_(const Request& req) const;
 };
 
-std::string ApiHandler::RetriveToken(const Request& req) const  {
+// Безопасное извлечение токена - пустая строка, если заголовка нет.
+// Формат проверяется в ValidateSession_, здесь только извлечение.
+std::string ApiHandler::RetrieveToken(const Request& req) const {
     boost::optional<beast::string_view> auth = req[http::field::authorization];
-    auto token_sv = auth->substr(BEARER_SIZE);
-    return std::move(std::string(token_sv));
+    if (!auth || auth->size() <= BEARER_SIZE) return {};
+    return std::string(auth->substr(BEARER_SIZE));
 }
+// std::string ApiHandler::RetrieveToken(const Request& req) const  {
+//     boost::optional<beast::string_view> auth = req[http::field::authorization];
+//     auto token_sv = auth->substr(BEARER_SIZE);
+//     return std::move(std::string(token_sv));
+// }
 
 // Возвращает nullptr, если токен невалиден или игрок не найден.
 // Если токен валиден, но игрока нет - тоже nullptr.
@@ -189,8 +188,8 @@ std::optional<json::value> ApiHandler::ValidateObject_(
 std::optional<std::pair<size_t, size_t>> ApiHandler::ParseRecordsParams_(
     const Request& req, std::optional<Response>& json_error) const {
     // значения по умолчанию
-    size_t start = 0;
-    size_t max_items = 100;
+    size_t start = DEFAULT_RECORDS_OFFSET;
+    size_t max_items = DEFAULT_RECORDS_LIMIT;
 
     auto make_invalid = [&req, &json_error](std::string_view msg) {
         json_error = MakeResponse(req, http::status::bad_request,
@@ -254,7 +253,7 @@ std::optional<std::pair<size_t, size_t>> ApiHandler::ParseRecordsParams_(
         // Незнакомые параметры игнорируем
     }
 
-    if (max_items > 100) {
+    if (max_items > DEFAULT_RECORDS_LIMIT) {
         make_invalid("maxItems cannot exceed 100");
         return std::nullopt;
     }
@@ -453,7 +452,7 @@ Response ApiHandler::PostGameAction_(const Request& req) {
             "application/json", MakeErrorBody("invalidArgument", "Failed to parse action"));
     }
 
-    app::Session* session = application_.GetSessionByToken(RetriveToken(req));
+    app::Session* session = application_.GetSessionByToken(RetrieveToken(req));
     if (session) application_.RunAction(session, action);
 
     return MakeResponse(req, http::status::ok, "application/json", "{}");
@@ -476,18 +475,6 @@ Response ApiHandler::PostGameTick_(const Request& req) {
     std::chrono::milliseconds time_delta_ms{time_delta_obj->as_int64()};
     application_.Tick(time_delta_ms);
 
-    return MakeResponse(req, http::status::ok, "application/json", "{}");
-}
-
-// GET /api/v1/game/sessions/status
-Response ApiHandler::GetSessionsStatus_(const Request& req) const {
-    application_.SessionsStatus();
-    return MakeResponse(req, http::status::ok, "application/json", "{}");
-}
-
-// GET /api/v1/game/maps/status
-Response ApiHandler::GetMapsStatus_(const Request& req) const {
-    application_.MapsStatus();
     return MakeResponse(req, http::status::ok, "application/json", "{}");
 }
 

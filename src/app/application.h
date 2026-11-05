@@ -374,27 +374,6 @@ public:
         return json::serialize(obj);
     }
 
-    void SessionsStatus() const {
-        if (sessions_.empty()) {
-            std::cout << "    No sessions\n";
-            return;
-        }
-
-        std::cout << "    Sessions:\n";
-        for (const auto& [id, session] : sessions_) { 
-            std::cout 
-                << "        id = " << id << " " 
-                << " UserName = " << session.UserName
-                << " play_time_ms = " << session.player.play_time_ms
-                << " stay_time_ms = " << session.player.stay_time_ms << "\n";
-        }
-        std::cout << "    (game retire time = " << game_.GetDogRetirementTime() << " ms)\n\n";
-    }
-
-    void MapsStatus() const {
-        game_.MapsStatus();
-    }
-
     void Tick(std::chrono::milliseconds time_delta_ms) { 
         
         std::unordered_map<model::Map::Id, ActiveSessions, MapIdHasher> active_sessions;
@@ -405,12 +384,6 @@ public:
 
             // Инкремент времени
             session.player.play_time_ms += delta_ms;
-
-            BOOST_LOG_TRIVIAL(debug) 
-                << "#### DEBUG #### " << session.UserName 
-                << " tick = " << delta_ms << " -> "
-                << " play_time_ms = " << session.player.play_time_ms
-                << " stay_time_ms = " << session.player.stay_time_ms; // DBG
             
             const PlayerMovementState state = UpdatePlayerMovement_(session, delta_ms);
             if (state == PlayerMovementState::RETIRED) {
@@ -466,8 +439,6 @@ private:
             std::move(player)
         };
 
-        BOOST_LOG_TRIVIAL(debug) << "#### DEBUG #### " << session.UserName << " join game"; // DBG
-        
         sessions_.emplace(next_session_id, std::move(session));
         return next_session_id++;
     }
@@ -479,16 +450,10 @@ private:
             record.name         = session.UserName;
             record.score        = session.player.score;
             record.play_time_ms = session.player.play_time_ms;
-
         db_.SaveRecord(std::move(record));
 
         session_tokens_.Remove(session.AuthToken);
         sessions_.erase(it);
-
-        BOOST_LOG_TRIVIAL(debug) 
-            << "#### DEBUG #### " << session.UserName << " retire game "
-            << "with play_time_ms = " << session.player.play_time_ms
-            << " and stay_time_ms = " << session.player.stay_time_ms; // DBG
     }
 
     enum class PlayerMovementState { IDLE, MOVED, RETIRED };
@@ -498,12 +463,9 @@ private:
         // Игрок не перемещается
         const double speed_len = std::hypot(player.speed.x, player.speed.y);
         if (speed_len < MIN_SPEED_EPS) {
-
             player.stay_time_ms += delta_ms;
-            if (player.stay_time_ms >= game_.GetDogRetirementTime()) {
+            if (player.stay_time_ms >= game_.GetDogRetirementTime())
                 return PlayerMovementState::RETIRED;
-            }
-
             return PlayerMovementState::IDLE;
         }
         player.stay_time_ms = 0;
@@ -514,7 +476,6 @@ private:
         if (!map_ptr) return PlayerMovementState::RETIRED;
 
         const Map& map = *map_ptr;
-
         const double dt_s = 0.001;  // 1 мс на шаг
 
         player.prev_position = player.curr_position;

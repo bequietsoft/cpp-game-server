@@ -4,7 +4,6 @@
 #include <functional>
 #include <algorithm>
 #include <cmath>
-// #include <iostream> //DBG
 
 namespace app::game {
 
