@@ -42,8 +42,11 @@ public:
             endpoints_.Add("/api/v1/game/tick", Endpoint("POST", AccessType::PUBLIC,
                 [this](const Request& req) { return PostGameTick_(req); } ));
 
-            endpoints_.Add("/api/v1/game/status", Endpoint("GET", AccessType::PUBLIC,
-                [this](const Request& req) { return GetGameStatus_(req); } ));
+            endpoints_.Add("/api/v1/game/sessions/status", Endpoint("GET", AccessType::PUBLIC,
+                [this](const Request& req) { return GetSessionsStatus_(req); } ));
+            
+                endpoints_.Add("/api/v1/game/maps/status", Endpoint("GET", AccessType::PUBLIC,
+                [this](const Request& req) { return GetMapsStatus_(req); } ));
         }
     }
 
@@ -90,7 +93,8 @@ private:
     Response PostGameAction_(const Request& req);
     Response PostGameTick_(const Request& req);
 
-    Response GetGameStatus_(const Request& req) const;
+    Response GetSessionsStatus_(const Request& req) const;
+    Response GetMapsStatus_(const Request& req) const;
 };
 
 std::string ApiHandler::RetriveToken(const Request& req) const  {
@@ -475,9 +479,15 @@ Response ApiHandler::PostGameTick_(const Request& req) {
     return MakeResponse(req, http::status::ok, "application/json", "{}");
 }
 
-// GET /api/v1/game/status
-Response ApiHandler::GetGameStatus_(const Request& req) const {
-    application_.Status("Request status");
+// GET /api/v1/game/sessions/status
+Response ApiHandler::GetSessionsStatus_(const Request& req) const {
+    application_.SessionsStatus();
+    return MakeResponse(req, http::status::ok, "application/json", "{}");
+}
+
+// GET /api/v1/game/maps/status
+Response ApiHandler::GetMapsStatus_(const Request& req) const {
+    application_.MapsStatus();
     return MakeResponse(req, http::status::ok, "application/json", "{}");
 }
 

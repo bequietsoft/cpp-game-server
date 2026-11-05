@@ -45,6 +45,7 @@ struct Player {
     Bag bag;
     int score;
     long play_time_ms;
+    long stay_time_ms;
 };
 
 // Учёт токенов
@@ -373,29 +374,45 @@ public:
         return json::serialize(obj);
     }
 
-    void Status(const std::string& tag) const {
-        std::cout << tag << ":\n";
-
-        std::cout << "    Sessions: ";
-        for (const auto& [id, session] : sessions_) { 
-            std::cout << id << ": " << session.UserName << "; ";
+    void SessionsStatus() const {
+        if (sessions_.empty()) {
+            std::cout << "    No sessions\n";
+            return;
         }
-        std::cout << "(tc=" << sessions_.size() << ")\n";
 
-        game_.Status("    " + tag + "(game)");
+        std::cout << "    Sessions:\n";
+        for (const auto& [id, session] : sessions_) { 
+            std::cout 
+                << "        id = " << id << " " 
+                << " UserName = " << session.UserName
+                << " play_time_ms = " << session.player.play_time_ms
+                << " stay_time_ms = " << session.player.stay_time_ms << "\n";
+        }
+        std::cout << "    (game retire time = " << game_.GetDogRetirementTime() << " ms)\n\n";
+    }
+
+    void MapsStatus() const {
+        game_.MapsStatus();
     }
 
     void Tick(std::chrono::milliseconds time_delta_ms) { 
         
         std::unordered_map<model::Map::Id, ActiveSessions, MapIdHasher> active_sessions;
+        int delta_ms = static_cast<long>(time_delta_ms.count());
 
         for (auto it = sessions_.begin(); it != sessions_.end();) {
             Session& session = it->second;
 
             // Инкремент времени
-            session.player.play_time_ms += static_cast<long>(time_delta_ms.count());
+            session.player.play_time_ms += delta_ms;
 
-            const PlayerMovementState state = UpdatePlayerMovement_(session, time_delta_ms);
+            BOOST_LOG_TRIVIAL(debug) 
+                << "#### DEBUG #### " << session.UserName 
+                << " tick = " << delta_ms << " -> "
+                << " play_time_ms = " << session.player.play_time_ms
+                << " stay_time_ms = " << session.player.stay_time_ms; // DBG
+            
+            const PlayerMovementState state = UpdatePlayerMovement_(session, delta_ms);
             if (state == PlayerMovementState::RETIRED) {
                 RetireSession_(it++);
                 continue;
@@ -440,15 +457,18 @@ private:
             player.direction = {Direction::NORTH};
             player.score = 0;
             player.play_time_ms = 0;
+            player.stay_time_ms = 0;
 
-        Session new_session{
+        Session session{
             user_name,
             auth_token,
             map_id,
             std::move(player)
         };
 
-        sessions_.emplace(next_session_id, std::move(new_session));
+        BOOST_LOG_TRIVIAL(debug) << "#### DEBUG #### " << session.UserName << " join game"; // DBG
+        
+        sessions_.emplace(next_session_id, std::move(session));
         return next_session_id++;
     }
 
@@ -464,22 +484,29 @@ private:
 
         session_tokens_.Remove(session.AuthToken);
         sessions_.erase(it);
+
+        BOOST_LOG_TRIVIAL(debug) 
+            << "#### DEBUG #### " << session.UserName << " retire game "
+            << "with play_time_ms = " << session.player.play_time_ms
+            << " and stay_time_ms = " << session.player.stay_time_ms; // DBG
     }
 
     enum class PlayerMovementState { IDLE, MOVED, RETIRED };
-    PlayerMovementState UpdatePlayerMovement_(Session& session, std::chrono::milliseconds time_delta_ms) const {
+    PlayerMovementState UpdatePlayerMovement_(Session& session, int delta_ms) const {
         Player& player = session.player;
         
         // Игрок не перемещается
         const double speed_len = std::hypot(player.speed.x, player.speed.y);
         if (speed_len < MIN_SPEED_EPS) {
-            player.play_time_ms += time_delta_ms.count();
-            if (player.play_time_ms >= game_.GetDogRetirementTime()) {
+
+            player.stay_time_ms += delta_ms;
+            if (player.stay_time_ms >= game_.GetDogRetirementTime()) {
                 return PlayerMovementState::RETIRED;
             }
+
             return PlayerMovementState::IDLE;
         }
-        player.play_time_ms = 0;
+        player.stay_time_ms = 0;
 
         const Map* map_ptr = game_.FindMap(session.MapId);
 
@@ -488,12 +515,11 @@ private:
 
         const Map& map = *map_ptr;
 
-        const int total_ms = static_cast<int>(time_delta_ms.count());
         const double dt_s = 0.001;  // 1 мс на шаг
 
         player.prev_position = player.curr_position;
 
-        for (int ms = 0; ms < total_ms; ++ms) {
+        for (int ms = 0; ms < delta_ms; ++ms) {
             if (player.speed.x == 0.0 && player.speed.y == 0.0) break;
 
             double x = player.curr_position.x;

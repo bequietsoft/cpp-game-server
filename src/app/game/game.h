@@ -104,29 +104,20 @@ public:
         return it->second;
     }
 
-    void Status(const std::string& tag) const {
-        std::cout << tag << ":\n";
-
-        std::cout << "    Maps: ";
-        for (const auto& map : GetMaps()) 
-            std::cout << map.GetName() << "; ";
-        std::cout << "(tc=" << GetMaps().size() << ")\n";
-        
-        std::cout << "    Details:\n";
-        for (const auto& map : GetMaps()) {
-            std::cout << "        " << map.GetName() 
-                    << ": lost_objects_count_=" << map.GetLostObjects().size()
-                    << ", looters_count_=" << map.GetLootersCount();
-            
-            std::cout << " [";
-            for (const auto& lo : map.GetLostObjects()) {
-                std::cout 
-                    << "id=" << lo.id << " type=" << lo.type 
-                    << " pos=(" << lo.pos.x << "," << lo.pos.y << ") ";
-            }
-            std::cout << "]";
-            std::cout << "\n";
+    void MapsStatus() const {
+        if (maps_.empty()) {
+            std::cout << "    No maps\n";
+            return;
         }
+
+        std::cout << "Maps (lost objects/looters):\n";
+        for (const auto& map : maps_) {
+            std::cout 
+                << "  " << map.GetName() << " (" 
+                << map.GetLostObjects().size() << "/" << map.GetLootersCount() << ")\n";
+    
+        }
+        std::cout << "\n";
     }
     
 private:

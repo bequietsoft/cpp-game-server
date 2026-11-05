@@ -13,7 +13,7 @@
 
 namespace app {
 
-constexpr bool LOG_OFF = true; // DBG
+constexpr bool LOG_OFF = false; // DBG
 
 namespace beast = boost::beast;
 namespace http  = beast::http;

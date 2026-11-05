@@ -125,7 +125,7 @@ int main(int argc, const char* argv[]) {
         BOOST_LOG_TRIVIAL(error) << "GAME_DB_URL is not specified";
         return EXIT_FAILURE;
     }
-    BOOST_LOG_TRIVIAL(info) << "GAME_DB_URL: " << game_db_url;
+    if (!LOG_OFF) BOOST_LOG_TRIVIAL(info) << "GAME_DB_URL: " << game_db_url;
     repo::Database game_db {game_db_url, std::thread::hardware_concurrency()};
 
     // Параметры
