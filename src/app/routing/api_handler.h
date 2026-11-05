@@ -96,11 +96,6 @@ std::string ApiHandler::RetrieveToken(const Request& req) const {
     if (!auth || auth->size() <= BEARER_SIZE) return {};
     return std::string(auth->substr(BEARER_SIZE));
 }
-// std::string ApiHandler::RetrieveToken(const Request& req) const  {
-//     boost::optional<beast::string_view> auth = req[http::field::authorization];
-//     auto token_sv = auth->substr(BEARER_SIZE);
-//     return std::move(std::string(token_sv));
-// }
 
 // Возвращает nullptr, если токен невалиден или игрок не найден.
 // Если токен валиден, но игрока нет - тоже nullptr.
@@ -290,6 +285,9 @@ Response ApiHandler::HandleRequest_(http::request<http::string_body>&& req) cons
         return ep_ptr->MakeResponse(req);
     }
 
+    // Далее размещаются только PUBLIC ручки, 
+    // иначе нужна проверка через ValidateSession_(req, auth_error);
+    
     // Динамический маршрут: /api/v1/maps/<id>
     const std::string maps_prefix = "/api/v1/maps/";
     if (target.size() > maps_prefix.size() &&
