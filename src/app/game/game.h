@@ -22,17 +22,15 @@ public:
     explicit Game(double default_dog_speed,
                   size_t default_bag_capacity,
                   double dog_retirement_time_sec,
-                  double loot_gen_period_sec,
-                  double loot_gen_probability,
+                  double loot_gen_period_sec, double loot_gen_probability,
                   bool randomize_spawn = false)
-        : randomize_spawn_points_{randomize_spawn}
-        , default_dog_speed_{default_dog_speed}
+        : default_dog_speed_{default_dog_speed}
         , default_bag_capacity_{static_cast<size_t>(default_bag_capacity)}
         , dog_retirement_time_ms_{static_cast<size_t>(dog_retirement_time_sec * 1000.0)}
         , loot_generator_(
             std::chrono::milliseconds(static_cast<int>(loot_gen_period_sec * 1000.0)),
-            loot_gen_probability
-        ) {}
+            loot_gen_probability)
+        , randomize_spawn_points_{randomize_spawn} {}
 
 
     void AddMap(model::Map map) {
@@ -109,12 +107,16 @@ private:
     std::unordered_map<model::Map::Id, size_t, MapIdHasher> map_id_to_index_;
     std::unordered_map<model::Map::Id, MapExtraData, MapIdHasher> map_extra_data_;
     
-    bool randomize_spawn_points_   = false;
     double default_dog_speed_      = 1.0;
     size_t default_bag_capacity_   = 3;
     size_t dog_retirement_time_ms_ = 60'000;
-
     LootGenerator loot_generator_;
+    bool randomize_spawn_points_   = false;    
+
+    static std::mt19937& Rng() {
+        thread_local std::mt19937 gen{std::random_device{}()};
+        return gen;
+    }
 
     // Случайная точка на случайной дороге
     model::Position GetRandomRoadPosition_(model::Map::Id map_id) const {
@@ -124,11 +126,10 @@ private:
         const model::Map::Roads& roads = map->GetRoads();
         if (roads.empty()) return  {0.0, 0.0};
 
-        std::mt19937 rnd{std::random_device{}()};
         std::uniform_int_distribution<size_t> road_idx(0, roads.size() - 1);
-        const model::Road& road = roads[road_idx(rnd)];
+        const model::Road& random_road = roads[road_idx(Rng())];
         
-        return road.GetRandomPosition();
+        return random_road.GetRandomPosition();
     }
 
     // Начальная точка первой дороги карты
@@ -138,18 +139,9 @@ private:
         const model::Map::Roads& roads = map.GetRoads();
         if (roads.empty()) return {0.0, 0.0};
 
-        // Берём первую дорогу
         const model::Road& road = roads.front();
-
-        model::Position position;
-        if (road.IsHorizontal()) {
-            position.x = static_cast<double>(road.GetStart().x);
-            position.y = static_cast<double>(road.GetStart().y);
-        } else {
-            position.x = static_cast<double>(road.GetStart().x);
-            position.y = static_cast<double>(road.GetStart().y);
-        }
-        return position;
+        const model::Point& start = road.GetStart();
+        return {static_cast<double>(start.x), static_cast<double>(start.y)};
     }
 
 };
