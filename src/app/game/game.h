@@ -113,7 +113,7 @@ private:
     LootGenerator loot_generator_;
     bool randomize_spawn_points_   = false;    
 
-    static std::mt19937& Rng() {
+    static std::mt19937& Rng_() {
         thread_local std::mt19937 gen{std::random_device{}()};
         return gen;
     }
@@ -127,7 +127,7 @@ private:
         if (roads.empty()) return  {0.0, 0.0};
 
         std::uniform_int_distribution<size_t> road_idx(0, roads.size() - 1);
-        const model::Road& random_road = roads[road_idx(Rng())];
+        const model::Road& random_road = roads[road_idx(Rng_())];
         
         return random_road.GetRandomPosition();
     }
