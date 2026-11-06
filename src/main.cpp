@@ -62,7 +62,7 @@ int main(int argc, const char* argv[]) {
         constexpr net::ip::port_type port = 8080;
 
         // Запуск сервера
-        http_server::ServeHttp(ioc, {address, port},
+        http_server::Run(ioc, {address, port},
             [&logging_router](auto&& req, auto&& send, const std::string& ip) {
                 logging_router(
                     std::forward<decltype(req)>(req),
