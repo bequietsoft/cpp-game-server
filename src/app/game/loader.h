@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <filesystem>
+#include <sstream>
 
 namespace loader {
 
@@ -20,42 +21,41 @@ using namespace std::literals;
 
 const double DEFAULT_DOG_SPEED = 1.0;
 const double DEFAULT_LOOT_GENERATOR_PERIOD = 5.0;
-const double DEFAULT_LOOT_GENERATOR_PROBALITY = 0.5;
-const double DEFAULT_BAG_CAPACITY = 3;
+const double DEFAULT_LOOT_GENERATOR_PROBABILITY = 0.5;
+const double DEFAULT_BAG_CAPACITY = 3.0;
 const double DEFAULT_DOG_RETIREMENT_TIME = 60;
 
 // Парсеры
 namespace parse {
 
 std::string GetString(const json::object& obj, json::string_view key) {
-    if (!obj.contains(key)) {
-        throw std::runtime_error("Missing required field: " + std::string(key));
-    }
-    return static_cast<std::string>(obj.at(key).as_string());
+    if (auto key_ptr = obj.if_contains(key))
+        return static_cast<std::string>(key_ptr->as_string());
+    throw std::runtime_error("Missing required field: " + std::string(key));
 }
 
 int GetInt(const json::object& obj, json::string_view key) {
-    if (!obj.contains(key)) {
-        throw std::runtime_error("Missing required field: " + std::string(key));
-    }
-    return static_cast<int>(obj.at(key).as_int64());
+    if (auto key_ptr = obj.if_contains(key))
+        return static_cast<int>(key_ptr->as_int64());
+    throw std::runtime_error("Missing required field: " + std::string(key));
 }
 
 double GetDouble(const json::object& obj, json::string_view key) {
-    if (!obj.contains(key)) {
-        throw std::runtime_error("Missing required field: " + std::string(key));
-    }
-    return static_cast<double>(obj.at(key).as_double());
+    if (auto key_ptr = obj.if_contains(key))
+        return static_cast<double>(key_ptr->as_double());
+    throw std::runtime_error("Missing required field: " + std::string(key));
 }
 
 std::optional<std::string> GetStringOpt(const json::object& obj, json::string_view key) {
-    if (!obj.contains(key)) return std::nullopt;
-    return static_cast<std::string>(obj.at(key).as_string());
+    if (auto key_ptr = obj.if_contains(key)) 
+        return static_cast<std::string>(key_ptr->as_string());
+    return std::nullopt;
 }
 
 std::optional<int> GetIntOpt(const json::object& obj, json::string_view key) {
-    if (!obj.contains(key)) return std::nullopt;
-    return static_cast<int>(obj.at(key).as_int64());
+    if (auto key_ptr = obj.if_contains(key))
+        return static_cast<int>(key_ptr->as_int64());
+    return std::nullopt;
 }
 
 model::Road GetRoad(const json::object& road_obj) {
@@ -125,17 +125,17 @@ LootType GetLootType(const json::object& loot_type_obj) {
 
 // Загрузчик
 Game LoadGame(const std::filesystem::path& json_path) {
+    const std::string& json_path_str = json_path.string();
 
     std::ifstream fs(json_path);
-    if (!fs.is_open()) {
-        throw std::runtime_error("Cannot open JSON file: " + json_path.string());
-    }
+    if (!fs.is_open())
+        throw std::runtime_error("Cannot open JSON file: "s + json_path_str);
 
     std::stringstream buffer;
     buffer << fs.rdbuf();
-    std::string json_str = buffer.str();
+    const std::string& json_data_str = buffer.str();
 
-    auto json_obj = json::parse(json_str).as_object();
+    const auto json_obj = json::parse(json_data_str).as_object();
 
     // Общие параметры (по умолчанию):
 
@@ -144,84 +144,96 @@ Game LoadGame(const std::filesystem::path& json_path) {
     if (auto obj_ptr = json_obj.if_contains(tags::defaultDogSpeed)) 
         default_dog_speed = obj_ptr->as_double();
 
-    // Параметры генерации игровых объектов
-    if (!json_obj.if_contains(tags::lootGeneratorConfig)) {
-        throw std::runtime_error(
-            "Cannot parse JSON file: " + json_path.string() + 
-            " - field \"lootGeneratorConfig\" is missing"
-        );
-    }
-    auto config = json_obj.at(tags::lootGeneratorConfig).as_object();
+    // // Параметры генерации игровых объектов
+    // const auto config_ptr = json_obj.if_contains(tags::lootGeneratorConfig);
+    // if (!config_ptr)
+    //     throw std::runtime_error(
+    //         "Cannot parse JSON file: "s + json_path_str + 
+    //         " - field \""s + tags::lootGeneratorConfig.to_string() + "\" is missing"s
+    //     );
+    // const auto& config = config_ptr->as_object();
 
-    double loot_generator_period_sec = DEFAULT_LOOT_GENERATOR_PERIOD;
-    double loot_generator_probality = DEFAULT_LOOT_GENERATOR_PROBALITY;
-    if (auto obj_ptr = config.if_contains(tags::loot_generator_config::period)) 
-        loot_generator_period_sec = obj_ptr->as_double();
-    if (auto obj_ptr = config.if_contains(tags::loot_generator_config::probability)) 
-        loot_generator_probality = obj_ptr->as_double();
-    
-    // Вместимость рюзака
+    // double loot_generator_period_sec = DEFAULT_LOOT_GENERATOR_PERIOD;
+    // double loot_generator_probality = DEFAULT_LOOT_GENERATOR_PROBALITY;
+    // if (auto obj_ptr = config.if_contains(tags::loot_generator_config::period)) 
+    //     loot_generator_period_sec = obj_ptr->as_double();
+    // if (auto obj_ptr = config.if_contains(tags::loot_generator_config::probability)) 
+    //     loot_generator_probality = obj_ptr->as_double();
+
+    // Параметры генерации игровых объектов (опционально)
+    double loot_generator_period_sec  = DEFAULT_LOOT_GENERATOR_PERIOD;
+    double loot_generator_probability = DEFAULT_LOOT_GENERATOR_PROBABILITY;
+
+    if (const auto config_ptr = json_obj.if_contains(tags::lootGeneratorConfig)) {
+        const auto& config = config_ptr->as_object();
+        if (const auto obj_ptr = config.if_contains(tags::loot_generator_config::period))
+            loot_generator_period_sec = obj_ptr->as_double();
+        if (const auto obj_ptr = config.if_contains(tags::loot_generator_config::probability))
+            loot_generator_probability = obj_ptr->as_double();
+    }
+
+    // Вместимость рюзака (опционально)
     double default_bag_capacity = DEFAULT_BAG_CAPACITY;
-    if (auto obj_ptr = json_obj.if_contains(tags::defaultBagCapacity)) 
+    if (const auto obj_ptr = json_obj.if_contains(tags::defaultBagCapacity)) 
         default_bag_capacity = obj_ptr->as_double();
 
-    // Время бездействия собаки
+    // Время бездействия собаки (опционально)
     double default_dog_retirement_time_sec = DEFAULT_DOG_RETIREMENT_TIME;
-    if (auto obj_ptr = json_obj.if_contains(tags::dogRetirementTime)) 
+    if (const auto obj_ptr = json_obj.if_contains(tags::dogRetirementTime)) 
         default_dog_retirement_time_sec = obj_ptr->as_double();
         
     Game game(
         default_dog_speed, default_bag_capacity, 
         default_dog_retirement_time_sec,
         loot_generator_period_sec, 
-        loot_generator_probality
+        loot_generator_probability
     );
 
     // Параметры карт:
-
-    if (!json_obj.contains(tags::maps)) {
+    const auto maps_ptr = json_obj.if_contains(tags::maps);
+    if (!maps_ptr)
         throw std::runtime_error(
-            "Cannot parse JSON file: " + json_path.string() + " - field \"maps\" is missing"
+            "Cannot parse JSON file: "s + json_path.string() + 
+            " - field \""s + tags::maps.to_string() + "\" is missing"s
         );
-    }
+    const auto& maps = maps_ptr->as_array();
 
-    auto maps = json_obj.at(tags::maps).as_array();
     for (const auto& map : maps) {
-        auto map_obj = map.as_object();
+        const auto& map_obj = map.as_object();
 
         std::string id   = parse::GetString(map_obj, tags::map::id);
         std::string name = parse::GetString(map_obj, tags::map::name);
 
-        model::Map game_map(model::Map::Id{std::move(id)}, std::move(name));
+        model::Map game_map(model::Map::Id{id}, name);
 
         // Скорость собаки
-        if (auto dogSpeed_ptr = map_obj.if_contains(tags::dogSpeed)) 
+        if (const auto dogSpeed_ptr = map_obj.if_contains(tags::dogSpeed)) 
             game_map.SetDogSpeed(dogSpeed_ptr->as_double());
         else
             game_map.SetDogSpeed(game.GetDefaultDogSpeed());
 
         // Вместимость рюзака
-        if (auto bagCapacity_ptr = map_obj.if_contains(tags::bagCapacity)) 
+        if (const auto bagCapacity_ptr = map_obj.if_contains(tags::bagCapacity)) 
             game_map.SetBagCapacity(bagCapacity_ptr->as_uint64());
         else
             game_map.SetBagCapacity(game.GetDefaultBagCapacity());
 
         // Дороги
-        if (auto roads_ptr = map_obj.if_contains(tags::roads)) {
+        if (const auto roads_ptr = map_obj.if_contains(tags::roads)) {
             for (const auto& road : roads_ptr->as_array()) {
                 game_map.AddRoad(parse::GetRoad(road.as_object()));
             }
         }
 
         // Строения
-        if (auto buildings_ptr = map_obj.if_contains(tags::buildings)) {
+        if (const auto buildings_ptr = map_obj.if_contains(tags::buildings)) {
             for (const auto& building : buildings_ptr->as_array()) {
                 game_map.AddBuilding(parse::GetBuilding(building.as_object()));
             }
         }
 
         // Офисы
-        if (auto offices_ptr = map_obj.if_contains(tags::offices)) {
+        if (const auto offices_ptr = map_obj.if_contains(tags::offices)) {
             for (const auto& office : offices_ptr->as_array()) {
                 game_map.AddOffice(parse::GetOffice(office.as_object()));
             }
@@ -229,15 +241,14 @@ Game LoadGame(const std::filesystem::path& json_path) {
 
         game.AddMap(std::move(game_map));
         
-        model::Map* added_map_ptr = game.FindMap(model::Map::Id{id});
-        if (!added_map_ptr) {
+        auto added_map_ptr = game.FindMap(model::Map::Id{id});
+        if (!added_map_ptr)
             throw std::runtime_error("Map was not added successfully");
-        }
         
         // Расширенные параметры карт
         app::game::MapExtraData& map_extra_data = game.GetMapExtraData(*added_map_ptr);
 
-        if (auto loots_types_ptr = map_obj.if_contains(tags::lootTypes)) {
+        if (const auto loots_types_ptr = map_obj.if_contains(tags::lootTypes)) {
             for (const auto& loot_type : loots_types_ptr->as_array()) {
                 map_extra_data.emplace_back(
                     parse::GetLootType(loot_type.as_object())
