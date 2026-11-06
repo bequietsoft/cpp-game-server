@@ -144,22 +144,6 @@ Game LoadGame(const std::filesystem::path& json_path) {
     if (auto obj_ptr = json_obj.if_contains(tags::defaultDogSpeed)) 
         default_dog_speed = obj_ptr->as_double();
 
-    // // Параметры генерации игровых объектов
-    // const auto config_ptr = json_obj.if_contains(tags::lootGeneratorConfig);
-    // if (!config_ptr)
-    //     throw std::runtime_error(
-    //         "Cannot parse JSON file: "s + json_path_str + 
-    //         " - field \""s + tags::lootGeneratorConfig.to_string() + "\" is missing"s
-    //     );
-    // const auto& config = config_ptr->as_object();
-
-    // double loot_generator_period_sec = DEFAULT_LOOT_GENERATOR_PERIOD;
-    // double loot_generator_probality = DEFAULT_LOOT_GENERATOR_PROBALITY;
-    // if (auto obj_ptr = config.if_contains(tags::loot_generator_config::period)) 
-    //     loot_generator_period_sec = obj_ptr->as_double();
-    // if (auto obj_ptr = config.if_contains(tags::loot_generator_config::probability)) 
-    //     loot_generator_probality = obj_ptr->as_double();
-
     // Параметры генерации игровых объектов (опционально)
     double loot_generator_period_sec  = DEFAULT_LOOT_GENERATOR_PERIOD;
     double loot_generator_probability = DEFAULT_LOOT_GENERATOR_PROBABILITY;
